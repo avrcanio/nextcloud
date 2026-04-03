@@ -1,0 +1,89 @@
+services:
+  nextcloud:
+    image: ${NEXTCLOUD_IMAGE:-nextcloud:stable-apache}
+    container_name: nextcloud
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment: &nextcloud-env
+      TZ: ${TZ:-Europe/Zagreb}
+      POSTGRES_HOST: ${POSTGRES_HOST}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      REDIS_HOST: ${REDIS_HOST:-redis}
+      REDIS_HOST_PORT: ${REDIS_HOST_PORT:-6379}
+      NEXTCLOUD_ADMIN_USER: ${NEXTCLOUD_ADMIN_USER}
+      NEXTCLOUD_ADMIN_PASSWORD: ${NEXTCLOUD_ADMIN_PASSWORD}
+      NEXTCLOUD_TRUSTED_DOMAINS: ${NEXTCLOUD_TRUSTED_DOMAINS}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES}
+      OVERWRITEHOST: ${OVERWRITEHOST}
+      OVERWRITEPROTOCOL: ${OVERWRITEPROTOCOL:-https}
+      OVERWRITECLIURL: ${OVERWRITECLIURL}
+      APACHE_DISABLE_REWRITE_IP: ${APACHE_DISABLE_REWRITE_IP:-1}
+    volumes: &nextcloud-volumes
+      - ./docker-data/nextcloud:/var/www/html
+    networks:
+      - default
+      - proxy
+      - postgis
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=proxy
+      - traefik.http.routers.nextcloud.rule=Host(`${NEXTCLOUD_DOMAIN}`)
+      - traefik.http.routers.nextcloud.entrypoints=websecure
+      - traefik.http.routers.nextcloud.tls=true
+      - traefik.http.routers.nextcloud.tls.certresolver=${TRAEFIK_CERT_RESOLVER:-cloudflare}
+      - traefik.http.services.nextcloud.loadbalancer.server.port=80
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "php -r '$$s=@fsockopen(\"127.0.0.1\",80); exit($$s ? 0 : 1);'",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  redis:
+    image: ${REDIS_IMAGE:-redis:7-alpine}
+    container_name: nextcloud-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - ./docker-data/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  cron:
+    image: ${NEXTCLOUD_IMAGE:-nextcloud:stable-apache}
+    container_name: nextcloud-cron
+    restart: unless-stopped
+    depends_on:
+      nextcloud:
+        condition: service_started
+    env_file:
+      - .env
+    environment:
+      <<: *nextcloud-env
+      NEXTCLOUD_UPDATE: 1
+    entrypoint: /cron.sh
+    volumes: *nextcloud-volumes
+    networks:
+      - default
+      - postgis
+
+networks:
+  proxy:
+    external: true
+  postgis:
+    external: true
