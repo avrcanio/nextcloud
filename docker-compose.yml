@@ -38,7 +38,12 @@ services:
       - traefik.http.routers.nextcloud.entrypoints=websecure
       - traefik.http.routers.nextcloud.tls=true
       - traefik.http.routers.nextcloud.tls.certresolver=${TRAEFIK_CERT_RESOLVER:-cloudflare}
+      - traefik.http.routers.nextcloud.middlewares=nextcloud-security@docker
       - traefik.http.services.nextcloud.loadbalancer.server.port=80
+      - traefik.http.middlewares.nextcloud-security.headers.stsSeconds=${HSTS_SECONDS:-15552000}
+      - traefik.http.middlewares.nextcloud-security.headers.stsIncludeSubdomains=${HSTS_INCLUDE_SUBDOMAINS:-true}
+      - traefik.http.middlewares.nextcloud-security.headers.stsPreload=${HSTS_PRELOAD:-false}
+      - traefik.http.middlewares.nextcloud-security.headers.forceSTSHeader=true
     healthcheck:
       test:
         [
