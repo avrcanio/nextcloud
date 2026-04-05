@@ -1,6 +1,6 @@
 services:
   nextcloud:
-    image: ${NEXTCLOUD_IMAGE:-nextcloud:stable-apache}
+    image: ${NEXTCLOUD_IMAGE:-nextcloud:33.0.2-apache}
     container_name: nextcloud
     restart: unless-stopped
     depends_on:
@@ -70,7 +70,7 @@ services:
       start_period: 10s
 
   cron:
-    image: ${NEXTCLOUD_IMAGE:-nextcloud:stable-apache}
+    image: ${NEXTCLOUD_IMAGE:-nextcloud:33.0.2-apache}
     container_name: nextcloud-cron
     restart: unless-stopped
     depends_on:
