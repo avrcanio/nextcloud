@@ -1,4 +1,7 @@
 .env
+.mcp.env
+.mcp-account.env
+backups/
 .DS_Store
 docker-data/
 __pycache__/

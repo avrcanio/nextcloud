@@ -1,6 +1,6 @@
 services:
   nextcloud:
-    image: ${NEXTCLOUD_IMAGE:-nextcloud:33.0.2-apache}
+    image: ${NEXTCLOUD_IMAGE:-nextcloud:35.0.3-apache}
     container_name: nextcloud
     restart: unless-stopped
     depends_on:
@@ -55,6 +55,47 @@ services:
       retries: 5
       start_period: 60s
 
+  nextcloud-mcp:
+    image: ghcr.io/cbcoutinho/nextcloud-mcp-server:latest
+    container_name: nextcloud-mcp
+    restart: unless-stopped
+    command: ["--transport", "streamable-http", "--port", "8000", "--oauth", "--enable-app", "webdav"]
+    env_file:
+      - .mcp.env
+    environment:
+      NEXTCLOUD_HOST: https://${NEXTCLOUD_DOMAIN}
+      MCP_DEPLOYMENT_MODE: login_flow
+      NEXTCLOUD_MCP_SERVER_URL: https://${NEXTCLOUD_MCP_DOMAIN:-mcp.cloud.finestar.hr}
+      NEXTCLOUD_PUBLIC_ISSUER_URL: https://${NEXTCLOUD_DOMAIN}
+      TOKEN_STORAGE_DB: /app/data/tokens.db
+      CIMD_ALLOWED_HOSTS: chatgpt.com
+      ALLOWED_MCP_CLIENTS: chatgpt-vice-bralic|https://chatgpt.com/connector_platform_oauth_redirect
+      MCP_DNS_REBINDING_PROTECTION: "true"
+      MCP_ALLOWED_HOSTS: ${NEXTCLOUD_MCP_DOMAIN:-mcp.cloud.finestar.hr},${NEXTCLOUD_MCP_DOMAIN:-mcp.cloud.finestar.hr}:443
+      MCP_ALLOWED_ORIGINS: https://${NEXTCLOUD_MCP_DOMAIN:-mcp.cloud.finestar.hr}
+      CORS_ALLOW_ORIGINS: https://${NEXTCLOUD_MCP_DOMAIN:-mcp.cloud.finestar.hr}
+    volumes:
+      - ./docker-data/mcp:/app/data
+    expose:
+      - "8000"
+    networks:
+      - proxy
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=proxy
+      - traefik.http.routers.nextcloud-mcp.rule=Host(`${NEXTCLOUD_MCP_DOMAIN:-mcp.cloud.finestar.hr}`)
+      - traefik.http.routers.nextcloud-mcp.entrypoints=websecure
+      - traefik.http.routers.nextcloud-mcp.tls=true
+      - traefik.http.routers.nextcloud-mcp.tls.certresolver=${TRAEFIK_CERT_RESOLVER:-cloudflare}
+      - traefik.http.routers.nextcloud-mcp.service=nextcloud-mcp
+      - traefik.http.services.nextcloud-mcp.loadbalancer.server.port=8000
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8000/health/live"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
   redis:
     image: ${REDIS_IMAGE:-redis:7-alpine}
     container_name: nextcloud-redis
@@ -70,7 +111,7 @@ services:
       start_period: 10s
 
   cron:
-    image: ${NEXTCLOUD_IMAGE:-nextcloud:33.0.2-apache}
+    image: ${NEXTCLOUD_IMAGE:-nextcloud:35.0.3-apache}
     container_name: nextcloud-cron
     restart: unless-stopped
     depends_on:
