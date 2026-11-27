@@ -231,9 +231,212 @@ Preserve the owner's folder. Pre-migration configuration is in
 `backups/before-mcp-oauth-*`; restoring BasicAuth would require new client
 credentials because the earlier broad token was revoked.
 
+## Ryanair MCP — separate ChatGPT connection
+
+Endpoint: **https://mcp-ryanair.cloud.finestar.hr/mcp** (Streamable HTTP, OAuth).
+This runs as `nextcloud-mcp-ryanair` and has its own Nextcloud account, OIDC
+client, encryption key and persistent SQLite database.
+
+- Nextcloud login: `chatgpt-ryanair`, display name `ChatGPT MCP (Ryanair)`.
+  The generated login password is in `.mcp-ryanair-account.env` (gitignored,
+  mode 0600). Never paste it into a chat prompt or commit it.
+- Group `mcp-ryanair` contains only this account. The static confidential OIDC
+  client `Nextcloud MCP - Ryanair` permits only members of this group and scopes
+  `openid profile email offline_access files.read files.write`.
+- Folder `Ryanair` (node 118960) belongs to `avrcan@finestar.hr` and is shared
+  with the dedicated account through share 8, permissions 7: read, create and
+  update. Delete and reshare are disabled. Other owner folders, including
+  `Vice Bralić`, are inaccessible to this account.
+- Only WebDAV MCP tools are enabled. The dedicated app password is provisioned
+  into encrypted storage with `files.read` / `files.write` restrictions.
+- Cloudflare DNS-only A record: `mcp-ryanair.cloud.finestar.hr` → `65.108.196.92`,
+  TTL 300. Traefik uses the existing `cloudflare` resolver and external `proxy`
+  network to reach port 8000. No host port is published.
+- Set `NEXTCLOUD_MCP_RYANAIR_DOMAIN` in `.env` to override the hostname; update
+  DNS, OIDC client callbacks/resources and ChatGPT configuration together.
+
+### Connect Ryanair in ChatGPT
+
+1. In ChatGPT web, select **Plugins → + → Add custom MCP server**.
+2. Name it `Ryanair`, enter the endpoint above and choose **OAuth**.
+3. Prefer ChatGPT CIMD / automatic registration, with optional client credentials
+   blank. For the fixed `https://chatgpt.com/connector_platform_oauth_redirect`
+   callback, a public fallback client ID `chatgpt-ryanair` is registered with no
+   client secret and PKCE. Per-plugin callback URLs use CIMD instead.
+4. Log in to Nextcloud as `chatgpt-ryanair` and approve consent. Use a private
+   browser window if currently signed in as the folder owner or `chatgpt-mcp`;
+   those accounts are intentionally refused by this OIDC client.
+5. Install/select the resulting plugin in your conversation and ask it to list
+   `/Ryanair` before editing documents.
+
+### Operations and recovery
+
+`.mcp-ryanair.env` holds the separate OIDC credentials and Fernet key;
+`.mcp-ryanair.env.example` documents the format. Keep the real file mode 0600.
+Back it up securely together with `docker-data/mcp-ryanair/`, whose encryption
+key must remain stable across restarts. The account login file is separate and
+is not injected into the MCP container.
+
+```bash
+cd /opt/stacks/nextcloud
+docker compose config --quiet
+docker compose up -d --no-deps nextcloud-mcp-ryanair
+docker compose ps nextcloud-mcp-ryanair
+curl --fail https://mcp-ryanair.cloud.finestar.hr/health/live
+curl --fail https://mcp-ryanair.cloud.finestar.hr/health/ready
+curl --fail https://mcp-ryanair.cloud.finestar.hr/.well-known/oauth-authorization-server
+curl --fail https://mcp-ryanair.cloud.finestar.hr/.well-known/oauth-protected-resource/mcp
+```
+
+Deployment uses the same local `latest` image digest recorded for the original
+MCP service above. Only the new service is started or restarted for this setup.
+Configuration backups are under `backups/before-ryanair-mcp-*`.
+
+Verification on 2026-11-14 passed before and after restarting the new service:
+valid HTTPS certificate, HTTP redirect, health and OAuth discovery, browser
+login and authorization-code/PKCE exchange, refresh-token renewal, listing 27
+MCP tools and reading the shared folder. A temporary file was created, updated
+and read back successfully; deletion and access to `Vice Bralić`/unshared folders
+were rejected. The owner removed the temporary test file. A Ryanair access token
+was rejected by the Vice Bralić MCP, whose account still cannot see Ryanair.
+Existing Nextcloud, cron, Vice Bralić MCP and Traefik container IDs/start times
+and existing Compose service definitions were confirmed unchanged.
+
+To disable Ryanair MCP, stop and remove only `nextcloud-mcp-ryanair`. When retiring
+it, revoke its dedicated app password/OIDC client and remove share 8 and its
+DNS record. Preserve the owner's Ryanair folder and the existing Vice Bralić
+integration. Do not delete encrypted storage until its backup policy permits it.
+
+## Dalekopro MCP — separate ChatGPT connection
+
+Endpoint: **https://mcp-dalekopro.cloud.finestar.hr/mcp** (Streamable HTTP, OAuth).
+Service `nextcloud-mcp-dalekopro` has its own credentials, encryption key and
+persistent SQLite storage. It uses the same local image as the other MCP services.
+
+- Dedicated Nextcloud login: `chatgpt-dalekopro`, display name
+  `ChatGPT MCP (Dalekopro)`. Its generated password is in
+  `.mcp-dalekopro-account.env` (gitignored, mode 0600), not in the container.
+- Folder `Dalekopro` (node 119020), owned by `avrcan@finestar.hr`, is shared with
+  this account through share 9. Permissions 31 currently allow read, create,
+  update, delete and reshare. No other owner folders are shared with it.
+- Group `mcp-dalekopro` contains only the dedicated account. The static OIDC
+  client `Nextcloud MCP - Dalekopro` permits only that group and scopes
+  `openid profile email offline_access files.read files.write`.
+- Only WebDAV tools are exposed. The verified app password is provisioned into
+  encrypted storage with `files.read` / `files.write` restrictions.
+- DNS-only A record: `mcp-dalekopro.cloud.finestar.hr` → `65.108.196.92`, TTL 300.
+  Traefik terminates HTTPS with its existing `cloudflare` resolver and forwards
+  to container port 8000 on `proxy`. No host port is published.
+- `.mcp-dalekopro.env` contains separate OIDC credentials and the Fernet key;
+  `.mcp-dalekopro.env.example` documents the format. Keep it mode 0600 and back
+  it up securely with `docker-data/mcp-dalekopro/`. Preserve the key across
+  restarts. `NEXTCLOUD_MCP_DALEKOPRO_DOMAIN` overrides the default hostname;
+  change DNS, OIDC callbacks/resources and client configuration together.
+
+In ChatGPT web, add a custom MCP named **Dalekopro Nextcloud**, using the endpoint
+above and **OAuth** with ChatGPT CIMD / automatic registration. Leave optional
+client credentials blank. A public PKCE fallback client ID `chatgpt-dalekopro`
+is registered without a secret for the fixed callback
+`https://chatgpt.com/connector_platform_oauth_redirect`; per-plugin callbacks
+use CIMD. Log in as **chatgpt-dalekopro**, using a private browser window to
+avoid reusing the owner, Ryanair or Vice Bralić account. Those other accounts
+are intentionally refused by this OIDC client. Install/select the resulting
+plugin and first ask it to list `/Dalekopro`.
+
+```bash
+cd /opt/stacks/nextcloud
+docker compose config --quiet
+docker compose up -d --no-deps nextcloud-mcp-dalekopro
+docker compose ps nextcloud-mcp-dalekopro
+curl --fail https://mcp-dalekopro.cloud.finestar.hr/health/live
+curl --fail https://mcp-dalekopro.cloud.finestar.hr/health/ready
+curl --fail https://mcp-dalekopro.cloud.finestar.hr/.well-known/oauth-authorization-server
+curl --fail https://mcp-dalekopro.cloud.finestar.hr/.well-known/oauth-protected-resource/mcp
+```
+
+Pre-deployment configuration and container baselines are in
+`backups/before-dalekopro-mcp-*`. To disable the new connection, stop/remove only
+`nextcloud-mcp-dalekopro`. When retiring it, revoke its dedicated app password
+and OIDC client, remove share 9 and its DNS record, preserving the original
+Dalekopro folder and both other integrations. Retain encrypted storage according
+to the backup policy.
+
+Verification on 2026-11-15 passed before and after restarting only the new
+service: valid HTTPS certificate and HTTP redirect, health/OAuth discovery,
+browser login, authorization-code/PKCE exchange, token renewal, listing 27 MCP
+tools, and creation/update/read-back of a temporary file. Deletion and access
+to Ryanair, Vice Bralić and an unshared folder were rejected. The owner removed
+the temporary file. Dalekopro tokens were rejected by both other MCP endpoints.
+Both existing accounts retained access to their own shares and could not see
+Dalekopro. Existing service definitions, container IDs and start times stayed
+unchanged. The separate secret files have mode 0600; no host port is published.
+
 ## Webmail integration
 
 - Existing webmail is provided by the separate SnappyMail stack and exposed in Nextcloud through the `external` app.
 - The current embedded entry is `Webmail` and opens `https://cloud.finestar.hr/webmail` inside the Nextcloud frame.
 - `mail_roundcube` is intentionally not used for this setup because it expects the Roundcube login flow and is not compatible with SnappyMail.
 - This integration embeds the existing webmail UI, but it does not provide SSO to the mailbox by itself.
+
+## SimeSupe MCP — zasebna ChatGPT veza
+
+Endpoint: `https://mcp-simesupe.cloud.finestar.hr/mcp` (OAuth, Streamable HTTP).
+Servis `nextcloud-mcp-simesupe` koristi zaseban račun `chatgpt-simesupe`, grupu
+`mcp-simesupe`, OIDC klijent, ključ i pohranu `docker-data/mcp-simesupe/`.
+Mapa `SimeSupe` (ID 121708) podijeljena je s tim računom uz dozvole 15 (čitanje,
+kreiranje, uređivanje i brisanje, bez daljnjeg dijeljenja). Prijavna lozinka
+čuva se u `.mcp-simesupe-account.env`, a konfiguracija servisa u
+`.mcp-simesupe.env`; datoteke s vjerodajnicama čuvati uz dozvolu 0600.
+
+U ChatGPT-u dodati MCP s navedenim URL-om i OAuth autentifikacijom te se
+prijaviti kao `chatgpt-simesupe`. Ako se koristi fiksni ChatGPT callback,
+klijent `chatgpt-simesupe` podržava PKCE. Za preuzimanje datoteka s URL-a
+nema odobrenih izvora (`MCP_UPLOAD_SOURCE_HOSTS` je prazan). Ostale vrste
+prijenosa ovise o mogućnostima MCP klijenta.
+
+```bash
+docker compose ps nextcloud-mcp-simesupe
+curl --fail https://mcp-simesupe.cloud.finestar.hr/health/ready
+```
+
+## ToniSupe MCP — zasebna ChatGPT veza
+
+Endpoint: `https://mcp-tonisupe.cloud.finestar.hr/mcp` (OAuth, Streamable HTTP).
+Servis `nextcloud-mcp-tonisupe` koristi račun `chatgpt-tonisupe`, grupu
+`mcp-tonisupe`, zaseban OIDC klijent, ključ i pohranu `docker-data/mcp-tonisupe/`.
+Mapa `ToniSupe` (ID 121815) podijeljena je s tim računom s dozvolama 15:
+čitanje, kreiranje, uređivanje i brisanje, bez daljnjeg dijeljenja. Prijavna
+lozinka je u `.mcp-tonisupe-account.env`, konfiguracija u `.mcp-tonisupe.env`;
+ove datoteke i `.mcp-tonisupe-app.env` čuvati uz dozvolu 0600.
+
+U ChatGPT-u dodati MCP s navedenim URL-om, odabrati OAuth i prijaviti se kao
+`chatgpt-tonisupe`. Dozvoljeni izvori za preuzimanje datoteka s URL-a nisu
+postavljeni (`MCP_UPLOAD_SOURCE_HOSTS` je prazan).
+
+```bash
+docker compose ps nextcloud-mcp-tonisupe
+curl --fail https://mcp-tonisupe.cloud.finestar.hr/health/ready
+```
+
+## skyecc spis MCP — zasebna ChatGPT veza
+
+Endpoint: `https://mcp-skyecc.cloud.finestar.hr/mcp` (OAuth, Streamable HTTP).
+Servis `nextcloud-mcp-skyecc` koristi račun `chatgpt-skyecc`, grupu
+`mcp-skyecc`, zaseban OIDC klijent, ključ i pohranu `docker-data/mcp-skyecc/`.
+Mapa `skyecc spis` (ID 122165) podijeljena je s tim računom s dozvolama 7:
+čitanje, kreiranje i uređivanje, bez brisanja i daljnjeg dijeljenja. Prijavna
+lozinka je u `.mcp-skyecc-account.env`, konfiguracija u `.mcp-skyecc.env`;
+ove datoteke i `.mcp-skyecc-app.env` čuvati uz dozvolu 0600.
+
+U ChatGPT-u dodati MCP s navedenim URL-om, odabrati OAuth i prijaviti se kao
+`chatgpt-skyecc`. Dozvoljeni izvori za preuzimanje datoteka s URL-a nisu
+postavljeni (`MCP_UPLOAD_SOURCE_HOSTS` je prazan).
+
+```bash
+docker compose ps nextcloud-mcp-skyecc
+curl --fail https://mcp-skyecc.cloud.finestar.hr/health/ready
+```
+
+## Evidencija MCP servisa
+
+Pregled svih pronađenih MCP servisa i prava dijeljenja nalazi se u [MCP_SERVISI.md](MCP_SERVISI.md).
