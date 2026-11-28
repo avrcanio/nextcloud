@@ -26,3 +26,5 @@ __pycache__/
 .mcp-finestarvozila.env
 .mcp-finestarvozila-account.env
 .mcp-finestarvozila-app.env
+
+/MCP_SERVISI.md

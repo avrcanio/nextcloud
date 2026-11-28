@@ -321,7 +321,7 @@ services:
     environment:
       NEXTCLOUD_HOST: https://${NEXTCLOUD_DOMAIN}
       MCP_DEPLOYMENT_MODE: login_flow
-      MCP_UPLOAD_SOURCE_HOSTS: "oaisdmntprnortheu.blob.core.windows.net,oaisdmntprukwest.blob.core.windows.net" # approved ChatGPT attachment sources
+      MCP_UPLOAD_SOURCE_HOSTS: "oaisdmntprnortheu.blob.core.windows.net,oaisdmntprukwest.blob.core.windows.net,oaisdmntprdenmarkeast.blob.core.windows.net" # approved ChatGPT attachment sources
       NEXTCLOUD_MCP_SERVER_URL: https://${NEXTCLOUD_MCP_FINESTARVOZILA_DOMAIN:-mcp-finestarvozila.cloud.finestar.hr}
       NEXTCLOUD_PUBLIC_ISSUER_URL: https://${NEXTCLOUD_DOMAIN}
       TOKEN_STORAGE_DB: /app/data/tokens.db
