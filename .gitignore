@@ -28,3 +28,6 @@ __pycache__/
 .mcp-finestarvozila-app.env
 
 /MCP_SERVISI.md
+
+# Local VS Code workspaces
+*.code-workspace
